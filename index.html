@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#FF69B4">
+  <title>LEGO Scanner</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+  <!--
+    Scanner library, loaded from a CDN for now (version pinned).
+    This may change later: we may copy the file into the repo, or switch to
+    another library or the browser's own BarcodeDetector. See README.
+  -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="js/settings.js" defer></script>
+  <script src="js/mock-backend.js" defer></script>
+  <script src="js/api.js" defer></script>
+  <script src="js/scanner.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <button type="button" id="home" class="home" aria-label="LEGO Scanner: back to scanning">
+      <h1>LEGO Scanner</h1>
+      <span id="demo-badge" class="badge" hidden>Demo mode</span>
+      <span id="home-x" class="home-x" aria-hidden="true" hidden>&#x2715;</span>
+    </button>
+  </header>
+
+  <div id="error" class="error" role="alert" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <main>
+    <!-- Settings -->
+    <section id="screen-settings" class="screen" hidden>
+      <h2>Settings</h2>
+      <form id="settings-form" novalidate>
+        <label>Your name
+          <input id="set-name" name="name" autocomplete="given-name" required>
+          <small>Saved with every box you scan.</small>
+        </label>
+        <label>Script link
+          <input id="set-url" name="url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec">
+          <small>Leave empty to try the app in demo mode, without a sheet.</small>
+        </label>
+        <label>Passcode
+          <input id="set-passcode" name="passcode" type="password" autocomplete="off">
+        </label>
+        <div class="buttons">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" id="settings-test">Test connection</button>
+        </div>
+        <button type="button" id="settings-cancel" class="link" hidden>Back to scanning</button>
+      </form>
+    </section>
+
+    <!-- 1. Scan -->
+    <section id="screen-scan" class="screen" hidden>
+      <h2>1. Scan</h2>
+      <div id="reader" class="reader"></div>
+      <p id="scan-hint" class="hint">Point at the barcode</p>
+      <form id="simulate-form" class="simulate" hidden>
+        <label>Simulate a scan (demo)
+          <input id="simulate-code" inputmode="numeric" placeholder="e.g. 5702017000001">
+        </label>
+        <button type="submit">Scan</button>
+      </form>
+      <button type="button" id="open-settings" class="link">Settings</button>
+      <button type="button" id="type-instead" class="wide">Type it instead</button>
+    </section>
+
+    <!-- 2. If seen before -->
+    <section id="screen-duplicate" class="screen" hidden>
+      <h2>2. If seen before</h2>
+      <p class="strong">Already scanned</p>
+      <p id="dup-name" class="strong-sub"></p>
+      <p id="dup-count" class="muted"></p>
+      <p id="dup-by" class="muted"></p>
+      <p class="question">Store it again?</p>
+      <div class="buttons two">
+        <button type="button" id="dup-yes" class="primary">YES</button>
+        <button type="button" id="dup-no">NO</button>
+      </div>
+    </section>
+
+    <!-- 3. Saved -->
+    <section id="screen-saved" class="screen" hidden>
+      <h2>3. Saved</h2>
+      <div id="saved-picture" class="picture">Set picture</div>
+      <p id="saved-name" class="strong"></p>
+      <p id="saved-number" class="muted"></p>
+      <p id="saved-price" class="muted"></p>
+      <p id="saved-copy" class="muted"></p>
+      <p id="saved-credit" class="credit" hidden></p>
+      <p class="question">Condition</p>
+      <div class="buttons two" role="group" aria-label="Condition">
+        <button type="button" class="condition" data-condition="new" aria-pressed="false">New</button>
+        <button type="button" class="condition" data-condition="opened" aria-pressed="false">Opened</button>
+      </div>
+      <button type="button" id="scan-next" class="primary wide" disabled>Scan next box</button>
+    </section>
+
+    <!-- 4. If not found / Type it instead -->
+    <section id="screen-manual" class="screen" hidden>
+      <h2 id="manual-title">4. If not found</h2>
+      <p id="manual-lead" class="strong">Barcode not found</p>
+      <form id="manual-form" novalidate>
+        <label><span id="manual-label">Set number on box</span>
+          <input id="manual-input" inputmode="numeric" autocomplete="off" placeholder="00000">
+        </label>
+        <button type="submit" class="primary wide" id="manual-submit">Find set</button>
+      </form>
+      <button type="button" id="manual-secondary" class="wide">Save for later</button>
+    </section>
+  </main>
+</body>
+</html>

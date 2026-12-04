@@ -1,0 +1,11 @@
+# IntelliJ
+.idea/
+*.iml
+
+# macOS
+.DS_Store
+
+# Local secrets or test data (never commit)
+.env
+*.local.*
+secrets/
