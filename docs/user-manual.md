@@ -35,29 +35,46 @@ For a new user (for example your friend) setting up and using the app for the fi
 ## Step 4: Scan a box
 
 - The app opens on the scan screen (screen 1). Point the camera at the barcode on the box (usually on the side or bottom).
+- Below the camera: **Type it instead**, then **Settings** on the left and **Open sheet ↗** on the right. Open sheet opens the inventory sheet in Google Sheets; it appears once the app is connected to the sheet (not in demo mode).
 - Hold the phone still, about 10–20 cm away, until it beeps or shows the result.
-- **New set:** the app saves it and shows the picture, set name, number and retail price (screen 3).
-- Choose **New** (still sealed) or **Opened**, then tap **Scan next box**.
+- **New set:** the app saves it and shows the picture, set name, number and retail price (screen 3). The box is now in the sheet.
+- Then either:
+  - fill in the **Details** (all optional, see below) and tap **Save & scan next box**, or
+  - tap **Scan next box** at the bottom to skip the details. Nothing extra is saved; you can fill them in later in the sheet.
 - **Set already in the sheet:** the app shows **Already scanned**, how many copies are in the sheet and who added them, and asks **Store it again?** (screen 2).
-  - **YES** adds a new row as copy 2, 3 and so on, then shows screen 3 so you can choose New or Opened for this copy.
+  - **YES** adds a new row as copy 2, 3 and so on, then shows screen 3 so you can add details for this copy.
   - **NO** adds nothing. Use this if you scanned the same box twice by accident.
+
+## The details on screen 3
+
+Everything here is optional. Tap **Details** to fold the section away if you only want to scan; the app remembers that until you close it.
+
+- **Condition:** **New** (sealed), **Opened** (with box) or **Bagged** (no box, kept in plastic bags). Tap the chosen one again to clear it.
+  - **New:** box, instructions and parts are filled in for you (yes, yes, complete).
+  - **Opened** and **Bagged:** a **Contents** part appears: switch **Box** and **Instructions** on or off, and choose **Parts**: Complete, Some missing or Not checked.
+    - Opened starts with Box and Instructions **on**; Bagged starts with both **off**, since bagged sets usually have no instructions. Change them if a set differs.
+- **Purchase:** price (for example `49,99`), date and shop.
+- **Storage:** location and notes.
+- **Recent labels:** under Shop and Location, buttons with shops and locations used for earlier boxes. Tap one to fill it in, so the spelling stays the same.
+- **Save & scan next box** saves only what you filled in, then opens the scanner. Fields you leave empty stay empty in the sheet.
+- Receipts, photos and current value are not in the app: add them later in the sheet.
 
 ## Cancelling and going back
 
 - Tap the **header bar** ("LEGO Scanner") at the top to go back to scanning. An **✕** shows there whenever going back cancels something.
 - What it cancels:
   - **Already scanned?** (screen 2): nothing is added, the same as NO.
-  - **Saved** (screen 3), before you choose New or Opened: the app asks first, then removes the box from the sheet again.
+  - **Saved** (screen 3): the app asks first, then removes the box from the sheet again, details and all.
   - **Barcode not found** (screen 4): the same; the barcode is removed again.
   - **Type it instead** and **Settings**: nothing was saved, so it just goes back.
-- After you've chosen New or Opened, the box is complete; the header bar then just goes back to scanning and keeps the box.
+- To keep the box but skip the details, use **Scan next box** instead.
 - A box can only be cancelled by the person who saved it, within 15 minutes. After that, delete the row in the sheet.
 
 ## Step 5: When the barcode isn't found
 
 - The app shows the manual entry screen (screen 4).
-- Type the set number printed on the front of the box, usually 4–6 digits, then tap **Find set**. Screen 3 follows, where you choose New or Opened.
-- No number either? Tap **Save for later**. The barcode is stored, and the row (including New or Opened) can be filled in later in the sheet.
+- Type the set number printed on the front of the box, usually 4–6 digits, then tap **Find set**. Screen 3 follows, where you can add details.
+- No number either? Tap **Save for later**. The barcode is stored, and the rest of the row can be filled in later in the sheet.
 
 ## Sets without a box or barcode
 
@@ -66,13 +83,13 @@ For a new user (for example your friend) setting up and using the app for the fi
 
 ## Step 6: Add the insurance details in the sheet
 
-The app only fills in what it can know. Open the sheet on a computer or phone afterwards and fill in, per row:
+Open the sheet on a computer or phone afterwards and fill in, per row:
 
-- `condition` only for rows saved with **Save for later**
-- `has_box`, `has_instructions`, `missing_parts`
-- `purchase_price`, `purchase_date`, `shop`
 - `receipt_link` and `photo_link`: upload to the shared Drive folder first, then paste the link
-- `storage_location` and `notes`
+- `current_value_eur`, `value_checked_on`, `value_source`
+- any details you skipped on screen 3: `condition`, `has_box`, `has_instructions`, `missing_parts`, `purchase_price`, `purchase_date`, `shop`, `storage_location`, `notes`
+
+The **Summary** tab shows how many boxes still miss each of these.
 
 Leave the columns the app filled in (`item_id`, `barcode`, `copy_number`, `scanned_at`) alone; changing them can break the duplicate check.
 

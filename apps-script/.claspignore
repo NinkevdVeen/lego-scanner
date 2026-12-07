@@ -1,0 +1,5 @@
+# clasp pushes only the files listed below; everything else in this folder stays local.
+**/**
+!Code.gs
+!Debug.gs
+!appsscript.json

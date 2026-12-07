@@ -29,9 +29,11 @@ const Api = (() => {
         signal: controller.signal,
       });
     } catch (e) {
-      throw new ApiError(e.name === 'AbortError'
-        ? 'The sheet took too long to answer. Nothing was confirmed as saved.'
-        : 'Could not reach the sheet. Check your internet connection.');
+      throw new ApiError(
+        e.name === 'AbortError'
+          ? 'The sheet took too long to answer. Nothing was confirmed as saved.'
+          : 'Could not reach the sheet. Check your internet connection.',
+      );
     } finally {
       clearTimeout(timer);
     }
@@ -52,9 +54,11 @@ const Api = (() => {
 
   return {
     ping: (override) => call('ping', {}, override),
-    scan: ({ barcode, setNumber, confirm = false }) => call('scan', { barcode, setNumber, confirm }),
+    scan: ({ barcode, setNumber, confirm = false }) =>
+      call('scan', { barcode, setNumber, confirm }),
     setNumber: (itemId, setNumber) => call('setNumber', { itemId, setNumber }),
     condition: (itemId, condition) => call('condition', { itemId, condition }),
     undo: (itemId) => call('undo', { itemId }),
+    details: (itemId, details) => call('details', { itemId, details }),
   };
 })();

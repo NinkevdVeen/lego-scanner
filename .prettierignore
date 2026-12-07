@@ -1,0 +1,7 @@
+# Not formatted by Prettier
+node_modules/
+package-lock.json
+icons/
+.claude/
+.idea/
+apps-script/env.js

@@ -8,8 +8,8 @@
 // start is running is applied as soon as that start finishes.
 const Scanner = (() => {
   let instance = null;
-  let running = false;      // camera is actually on
-  let wanted = false;       // latest request: should the camera be on?
+  let running = false; // camera is actually on
+  let wanted = false; // latest request: should the camera be on?
   let showingMessage = false;
   let handler = () => {};
   let elementId = '';
@@ -49,7 +49,10 @@ const Scanner = (() => {
     const el = document.getElementById(elementId);
 
     if (!available()) {
-      message(el, 'The scanner library could not be loaded. Check your connection, or use "Type it instead".');
+      message(
+        el,
+        'The scanner library could not be loaded. Check your connection, or use "Type it instead".',
+      );
       return;
     }
 
@@ -60,26 +63,36 @@ const Scanner = (() => {
     }
 
     const F = window.Html5QrcodeSupportedFormats;
-    instance = instance || new window.Html5Qrcode(elementId, {
-      formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E],
-      // Use Chrome's built-in BarcodeDetector where the phone supports it.
-      experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-      verbose: false,
-    });
+    instance =
+      instance ||
+      new window.Html5Qrcode(elementId, {
+        formatsToSupport: [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E],
+        // Use Chrome's built-in BarcodeDetector where the phone supports it.
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
 
     try {
       await instance.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(h, w) * 0.45) }) },
+        {
+          fps: 10,
+          qrbox: (w, h) => ({
+            width: Math.floor(w * 0.85),
+            height: Math.floor(Math.min(h, w) * 0.45),
+          }),
+        },
         onScan,
-        () => { /* no code in this frame */ }
+        () => {
+          /* no code in this frame */
+        },
       );
       running = true;
     } catch (e) {
       running = false;
       const name = (e && e.name) || '';
       const text = /NotAllowed|Permission/i.test(name + e)
-        ? 'Camera access was blocked. Allow the camera for this site in Chrome\'s site settings, then reopen the app.'
+        ? "Camera access was blocked. Allow the camera for this site in Chrome's site settings, then reopen the app."
         : 'The camera could not start. Close other apps using it, or use "Type it instead".';
       message(el, text);
       return;
@@ -91,7 +104,11 @@ const Scanner = (() => {
 
   async function doStop() {
     if (!instance || !running) return;
-    try { await instance.stop(); } catch { /* already stopped */ }
+    try {
+      await instance.stop();
+    } catch {
+      /* already stopped */
+    }
     running = false;
   }
 

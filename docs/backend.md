@@ -11,7 +11,7 @@ Useful for anyone who wants a Google Sheet as a small database behind a static w
 - Saves one row per scanned box in the `Inventory` tab.
 - Checks for duplicates before saving, while holding a lock, so two phones can't both add a "first" copy.
 - Looks up the set name, price and picture: first in the `Catalogue` tab, then through Brick Owl (barcode → set number) and Brickset (set number → details).
-- Updates a row later with a set number or a condition (new or opened).
+- Updates a row later with a set number, or with the details from the saved screen (condition, contents, purchase, storage, notes).
 - Removes a box again when the person who saved it cancels within 15 minutes.
 - Builds a `Summary` tab with counts, totals and what's still missing.
 
@@ -23,11 +23,12 @@ Useful for anyone who wants a Google Sheet as a small database behind a static w
    - `PASSCODE` (required): a long passcode you choose. The app must send it with every request.
    - `BRICKSET_API_KEY` (optional): your [Brickset API key](https://brickset.com/article/52666/brickset-web-services). Needed for set names, prices and pictures.
    - `BRICKOWL_API_KEY` (optional): your [Brick Owl API key](https://www.brickowl.com/api_docs). Needed to look up barcodes that aren't in the catalogue.
-   - `SHEET_ID` (optional): only needed if the script is *not* bound to the sheet (a standalone script). Use the ID from the sheet's URL.
+   - `SHEET_ID` (optional): only needed if the script is _not_ bound to the sheet (a standalone script). Use the ID from the sheet's URL.
 
    Without the two API keys the app still works: boxes are saved, but names and prices stay empty.
 
    The script also stores `BRICKOWL_MAP_UPDATED` itself (when the Brick Owl map was last downloaded).
+
 4. **Deploy → New deployment →** type **Web app**:
    - Execute as: **Me**
    - Who has access: **Anyone**
@@ -37,6 +38,12 @@ Useful for anyone who wants a Google Sheet as a small database behind a static w
 ### After changing the code
 
 **Deploy → Manage deployments →** edit (pencil) → **Version: New version → Deploy**. The `/exec` link stays the same. Saving the code alone does **not** update what the link runs.
+
+To skip the copy-pasting, see the optional clasp route in [development.md](development.md#updating-the-backend-after-a-change).
+
+### Debug helpers
+
+`apps-script/Debug.gs` has `debugLookup()`: paste it in as a second script file, set a barcode at the top, run it from the editor and read the **Execution log**. It walks through the properties, the Brickset key and usage, the Catalogue cache, Brick Owl, the BrickOwlMap tab and Brickset, and never logs keys.
 
 ## Sheet requirements
 
@@ -73,13 +80,14 @@ Every request is a `POST` to the `/exec` link with a JSON body:
 
 It is sent with `Content-Type: text/plain` so the browser doesn't send a CORS preflight, which Apps Script web apps don't answer. The script reads the body from `e.postData.contents`.
 
-| Action | Extra fields | Answer |
-|---|---|---|
-| `ping` | none | `{ status: "ok", sheet: "<spreadsheet name>" }` |
-| `scan` | `barcode` **or** `setNumber`, optional `confirm: true` | `duplicate` (see below) or `{ status: "saved", item }` |
-| `setNumber` | `itemId`, `setNumber` | `{ status: "saved", item }` |
-| `condition` | `itemId`, `condition` (`new` or `opened`) | `{ status: "ok" }` |
-| `undo` | `itemId` | `{ status: "ok", removed: true }`, or `removed: false` if the row was already gone |
+| Action      | Extra fields                                           | Answer                                                                                                                                                                                                                                                     |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ping`      | none                                                   | `{ status: "ok", sheet: "<spreadsheet name>", sheetUrl: "<spreadsheet link>" }`. The app uses `sheetUrl` for its **Open sheet** link and keeps it on the phone, not in the repo. It asks once per script link, and again when Settings are opened or saved |
+| `scan`      | `barcode` **or** `setNumber`, optional `confirm: true` | `duplicate` (see below) or `{ status: "saved", item }`                                                                                                                                                                                                     |
+| `setNumber` | `itemId`, `setNumber`                                  | `{ status: "saved", item }`                                                                                                                                                                                                                                |
+| `details`   | `itemId`, `details` (see below)                        | `{ status: "ok", saved: [...], skipped: [...] }`                                                                                                                                                                                                           |
+| `condition` | `itemId`, `condition` (`new`, `opened` or `bagged`)    | `{ status: "ok" }` (older app versions; the app now uses `details`)                                                                                                                                                                                        |
+| `undo`      | `itemId`                                               | `{ status: "ok", removed: true }`, or `removed: false` if the row was already gone                                                                                                                                                                         |
 
 Errors come back as `{ status: "error", message }`; a wrong passcode adds `code: "auth"`. The HTTP status is 200 either way, so the app checks `status`.
 
@@ -103,12 +111,62 @@ Errors come back as `{ status: "error", message }`; a wrong passcode adds `code:
    - `status`: `owned`
 5. Answers with the saved item:
    ```json
-   { "status": "saved", "item": { "itemId": "…", "barcode": "…", "setNumber": "…", "name": "…",
-     "retailPriceEur": 19.99, "imageUrl": "…", "bricksetUrl": "…", "copyNumber": 1,
-     "lookupStatus": "found", "condition": "", "source": "catalogue", "boid": "" } }
+   {
+     "status": "saved",
+     "item": {
+       "itemId": "…",
+       "barcode": "…",
+       "setNumber": "…",
+       "name": "…",
+       "retailPriceEur": 19.99,
+       "imageUrl": "…",
+       "bricksetUrl": "…",
+       "copyNumber": 1,
+       "lookupStatus": "found",
+       "condition": "",
+       "source": "catalogue",
+       "boid": ""
+     }
+   }
    ```
 
 `barcode` and `set_number` cells are formatted as plain text before writing, so leading zeros survive.
+
+### `details` in detail
+
+Sent by **Save & scan next box** on the saved screen. All fields are optional; only fields that are sent and not empty are written, so empty fields never overwrite what's in the sheet.
+
+```json
+{
+  "action": "details",
+  "itemId": "…",
+  "details": {
+    "condition": "opened",
+    "hasBox": true,
+    "hasInstructions": false,
+    "missingParts": "some missing",
+    "purchasePrice": 49.99,
+    "purchaseDate": "2026-11-30",
+    "shop": "LEGO Store",
+    "storageLocation": "Shelf 1",
+    "notes": "Box dented"
+  }
+}
+```
+
+| Field                              | Column                                         | Rules                                                                       |
+| ---------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------- |
+| `condition`                        | `condition`                                    | `new` (sealed), `opened` (with box) or `bagged` (no box, in plastic bags)   |
+| (condition `new`)                  | `has_box`, `has_instructions`, `missing_parts` | set to `TRUE`, `TRUE`, `complete` (sealed)                                  |
+| `hasBox`, `hasInstructions`        | `has_box`, `has_instructions`                  | `true`/`false`; only with `opened` or `bagged`. Works with checkbox columns |
+| `missingParts`                     | `missing_parts`                                | `complete`, `some missing` or `not checked`; only with `opened` or `bagged` |
+| `purchasePrice`                    | `purchase_price`                               | a number of 0 or more                                                       |
+| `purchaseDate`                     | `purchase_date`                                | `yyyy-mm-dd`, written as a date                                             |
+| `shop`, `storageLocation`, `notes` | `shop`, `storage_location`, `notes`            | text, at most 500 characters                                                |
+
+These columns are optional in the sheet. A field whose column is missing is listed in `skipped` and not saved; the app says which.
+
+**Recent labels:** `scan` and `setNumber` answers also carry `recent: { shop: [...], storageLocation: [...] }`: the last four distinct shops and storage locations in the Inventory tab, newest first. The app shows them as buttons under those fields.
 
 ### `undo` in detail
 
@@ -137,11 +195,11 @@ The price is Brickset's LEGO.com **Germany** retail price, used as the euro figu
 
 Reload the sheet after pasting the code; a **LEGO Scanner** menu appears.
 
-| Menu item | What it does |
-|---|---|
+| Menu item                | What it does                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Refresh Brick Owl ID map | Downloads Brick Owl's ID → set number list into the hidden `BrickOwlMap` tab. Done automatically on first use; refresh now and then for new sets. |
-| Retry rows not found | Runs the lookups again for Inventory rows with `lookup_status` = `not found`. |
-| Build Summary tab | Creates or rebuilds the `Summary` tab (see below). |
+| Retry rows not found     | Runs the lookups again for Inventory rows with `lookup_status` = `not found`.                                                                     |
+| Build Summary tab        | Creates or rebuilds the `Summary` tab (see below).                                                                                                |
 
 The first time you use the menu, Google asks for permission to connect to external services.
 
@@ -151,7 +209,7 @@ The first time you use the menu, Google asks for permission to connect to extern
 
 It counts **owned** boxes (`status` = `owned`) and shows:
 
-- **Boxes:** owned, all statuses, new, opened
+- **Boxes:** owned, all statuses, new, opened, bagged
 - **Value:** total retail value; total current value and total purchase price if those columns exist
 - **Still to fill in:** boxes without a set number, name, retail price, condition, and (if the columns exist) current value, purchase price, receipt link or photo link
 - **Lookup: not found:** boxes the lookups couldn't identify
@@ -208,19 +266,19 @@ Brick Owl also asks for a User-Agent unique to each tool. Apps Script sends its 
 
 ## Troubleshooting
 
-| Symptom | Likely cause |
-|---|---|
-| "Wrong passcode." | Passcode in the app differs from `PASSCODE` in Script properties. |
-| "No PASSCODE set in the script properties." | Step 3 of setup was skipped. |
-| "Missing columns in Inventory: …" | A header is misspelled or missing in row 1. |
-| "No "Inventory" tab in the sheet." | Tab renamed, or the script isn't bound to this sheet (set `SHEET_ID`). |
-| Changes to the code have no effect | A new deployment **version** wasn't created. |
-| "Unexpected answer from the script" in the app | The link isn't the `/exec` web app link, or access isn't set to **Anyone**. |
-| "The sheet is busy" | Another request held the lock for 15 seconds; try again. |
-| Names and prices stay empty | `BRICKSET_API_KEY` missing or wrong, or Brickset's daily limit reached. Check **Executions** in the Apps Script editor for "Lookup failed" warnings. |
-| "Lookup failed" with "API limit exceeded" in Executions | Brickset's daily limit. Run **Retry rows not found** tomorrow. |
-| "Brick Owl 403: Access Denied" | `BRICKOWL_API_KEY` wrong, or the endpoint isn't available for your key. |
-| No **LEGO Scanner** menu | Reload the sheet after saving the code. |
+| Symptom                                                 | Likely cause                                                                                                                                         |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Wrong passcode."                                       | Passcode in the app differs from `PASSCODE` in Script properties.                                                                                    |
+| "No PASSCODE set in the script properties."             | Step 3 of setup was skipped.                                                                                                                         |
+| "Missing columns in Inventory: …"                       | A header is misspelled or missing in row 1.                                                                                                          |
+| "No "Inventory" tab in the sheet."                      | Tab renamed, or the script isn't bound to this sheet (set `SHEET_ID`).                                                                               |
+| Changes to the code have no effect                      | A new deployment **version** wasn't created.                                                                                                         |
+| "Unexpected answer from the script" in the app          | The link isn't the `/exec` web app link, or access isn't set to **Anyone**.                                                                          |
+| "The sheet is busy"                                     | Another request held the lock for 15 seconds; try again.                                                                                             |
+| Names and prices stay empty                             | `BRICKSET_API_KEY` missing or wrong, or Brickset's daily limit reached. Check **Executions** in the Apps Script editor for "Lookup failed" warnings. |
+| "Lookup failed" with "API limit exceeded" in Executions | Brickset's daily limit. Run **Retry rows not found** tomorrow.                                                                                       |
+| "Brick Owl 403: Access Denied"                          | `BRICKOWL_API_KEY` wrong, or the endpoint isn't available for your key.                                                                              |
+| No **LEGO Scanner** menu                                | Reload the sheet after saving the code.                                                                                                              |
 
 ## References
 

@@ -3,21 +3,25 @@
   const $ = (id) => document.getElementById(id);
 
   const state = {
-    pending: null,   // { barcode, setNumber } waiting for YES/NO
-    item: null,      // the row just saved
+    pending: null, // { barcode, setNumber } waiting for YES/NO
+    item: null, // the row just saved
     manualMode: 'notFound', // 'notFound' | 'typeInstead'
     screen: '',
-    conditionChosen: false,
+    recent: { shop: [], storageLocation: [] },
+    detailsOpen: true,
     busy: false,
   };
 
   // ---------- helpers ----------
   function show(name) {
     state.screen = name;
-    document.querySelectorAll('.screen').forEach((s) => { s.hidden = s.id !== `screen-${name}`; });
+    document.querySelectorAll('.screen').forEach((s) => {
+      s.hidden = s.id !== `screen-${name}`;
+    });
     hideError();
     refreshHome();
-    if (name === 'scan') startScanner(); else Scanner.stop();
+    if (name === 'scan') startScanner();
+    else Scanner.stop();
   }
 
   // The header bar goes back to scanning; the X shows when that cancels something.
@@ -25,7 +29,10 @@
     const atHome = state.screen === 'scan' || !Settings.load().configured;
     $('home').classList.toggle('at-home', atHome);
     $('home-x').hidden = atHome;
-    $('home').setAttribute('aria-label', atHome ? 'LEGO Scanner' : 'Cancel and go back to scanning');
+    $('home').setAttribute(
+      'aria-label',
+      atHome ? 'LEGO Scanner' : 'Cancel and go back to scanning',
+    );
   }
 
   async function goHome() {
@@ -41,12 +48,11 @@
     }
 
     // A box that was already saved: cancelling removes it again (undo).
-    const savedBox = state.item && (
-      (s === 'saved' && !state.conditionChosen) ||
-      (s === 'manual' && state.manualMode === 'notFound')
-    );
+    const savedBox =
+      state.item && (s === 'saved' || (s === 'manual' && state.manualMode === 'notFound'));
     if (savedBox) {
-      if (!window.confirm('Cancel this scan? The box will be removed from the sheet again.')) return;
+      if (!window.confirm('Cancel this scan? The box will be removed from the sheet again.'))
+        return;
       await withBusy(null, async () => {
         await Api.undo(state.item.itemId);
         state.item = null;
@@ -66,7 +72,9 @@
     el.textContent = text;
     el.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 3000);
   }
   function showError(text) {
     const el = $('error');
@@ -74,21 +82,31 @@
     el.hidden = false;
     $('toast').hidden = true;
   }
-  function hideError() { $('error').hidden = true; }
+  function hideError() {
+    $('error').hidden = true;
+  }
 
   async function withBusy(button, fn, busyLabel = 'Saving…') {
     if (state.busy) return;
     state.busy = true;
     const label = button ? button.textContent : '';
-    if (button) { button.classList.add('busy'); button.textContent = busyLabel; }
+    if (button) {
+      button.classList.add('busy');
+      button.textContent = busyLabel;
+    }
     try {
       await fn();
     } catch (e) {
-      showError(e instanceof ApiError ? e.message : 'Something went wrong. Nothing was confirmed as saved.');
+      showError(
+        e instanceof ApiError ? e.message : 'Something went wrong. Nothing was confirmed as saved.',
+      );
       console.error(e);
     } finally {
       state.busy = false;
-      if (button) { button.classList.remove('busy'); button.textContent = label; }
+      if (button) {
+        button.classList.remove('busy');
+        button.textContent = label;
+      }
     }
   }
 
@@ -108,6 +126,34 @@
     const demo = Settings.isDemo();
     $('demo-badge').hidden = !demo;
     $('simulate-form').hidden = !demo;
+    refreshSheetLink();
+  }
+
+  // "Open sheet" link: the script tells the app its sheet's address (only with the right passcode).
+  function refreshSheetLink() {
+    const url = Settings.load().sheetUrl;
+    const ok = /^https:\/\/docs\.google\.com\/spreadsheets\//.test(url);
+    $('open-sheet').hidden = !ok;
+    if (ok) $('open-sheet').href = url;
+  }
+
+  // A bound script always belongs to the same sheet, so the address only has to be fetched
+  // once per script link. `force` (after saving Settings) fetches it again anyway.
+  async function updateSheetUrl({ force = false } = {}) {
+    const s = Settings.load();
+    if (!s.scriptUrl || !s.configured) return;
+    if (s.sheetUrl && !force) {
+      refreshSheetLink();
+      return;
+    }
+    try {
+      const res = await Api.ping();
+      if (res.sheetUrl && res.sheetUrl !== s.sheetUrl) Settings.save({ sheetUrl: res.sheetUrl });
+    } catch (e) {
+      // Not important enough to bother the user: the link just stays as it was.
+      console.warn('Could not fetch the sheet link:', e.message);
+    }
+    refreshSheetLink();
   }
 
   // ---------- scanning ----------
@@ -123,18 +169,21 @@
       const res = await Api.scan({ ...payload, confirm: false });
       if (res.status === 'duplicate') {
         state.pending = payload;
-        $('dup-name').textContent = res.name || (res.setNumber ? `Set ${res.setNumber}` : `Barcode ${payload.barcode || ''}`);
-        $('dup-count').textContent = res.count === 1 ? '1 copy in the sheet' : `${res.count} copies in the sheet`;
+        $('dup-name').textContent =
+          res.name || (res.setNumber ? `Set ${res.setNumber}` : `Barcode ${payload.barcode || ''}`);
+        $('dup-count').textContent =
+          res.count === 1 ? '1 copy in the sheet' : `${res.count} copies in the sheet`;
         $('dup-by').textContent = res.lastBy ? `Last added by ${res.lastBy}` : '';
         show('duplicate');
         return;
       }
-      afterSaved(res.item, Boolean(payload.setNumber));
+      afterSaved(res.item, Boolean(payload.setNumber), res.recent);
     });
   }
 
-  function afterSaved(item, typedSetNumber) {
+  function afterSaved(item, typedSetNumber, recent) {
     state.item = item;
+    if (recent) state.recent = recent;
     if (item.lookupStatus === 'not found' && !typedSetNumber) {
       openManual('notFound');
     } else {
@@ -153,9 +202,9 @@
       pic.textContent = 'Set picture';
     }
     $('saved-name').textContent = item.name || 'Name not found yet';
-    $('saved-number').textContent = item.setNumber ? `Set number ${item.setNumber}` : `Barcode ${item.barcode}`;
-    $('saved-price').textContent = `Retail price: ${formatPrice(item.retailPriceEur)}`;
-    $('saved-copy').textContent = item.copyNumber > 1 ? `Copy ${item.copyNumber}` : '';
+    $('saved-meta').textContent =
+      `${item.setNumber ? `Set ${item.setNumber}` : `Barcode ${item.barcode}`} · ${formatPrice(item.retailPriceEur)}`;
+    $('saved-copy').textContent = item.copyNumber > 1 ? ` · copy ${item.copyNumber}` : '';
     const credit = $('saved-credit');
     credit.innerHTML = '';
     if (item.boid) {
@@ -170,26 +219,139 @@
     } else {
       credit.hidden = true;
     }
-    document.querySelectorAll('.condition').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-    state.conditionChosen = false;
-    $('scan-next').disabled = true;
+    resetDetails();
     show('saved');
   }
 
-  async function chooseCondition(button) {
-    const condition = button.dataset.condition;
-    await withBusy(null, async () => {
-      document.querySelectorAll('.condition').forEach((b) => { b.disabled = true; });
-      try {
-        await Api.condition(state.item.itemId, condition);
-        document.querySelectorAll('.condition').forEach((b) => {
-          b.setAttribute('aria-pressed', String(b === button));
-        });
-        state.conditionChosen = true;
-        $('scan-next').disabled = false;
-      } finally {
-        document.querySelectorAll('.condition').forEach((b) => { b.disabled = false; });
+  // ---------- screen 3: details form ----------
+  function pressOne(selector, pressed) {
+    document
+      .querySelectorAll(selector)
+      .forEach((b) => b.setAttribute('aria-pressed', String(b === pressed)));
+  }
+
+  // Contents defaults per condition: opened sets usually keep box and instructions,
+  // bagged sets (no box, in plastic bags) usually have neither. The switches can still be changed.
+  const CONTENT_DEFAULTS = { opened: true, bagged: false };
+
+  function setCondition(value) {
+    const before = currentCondition();
+    document
+      .querySelectorAll('.seg')
+      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.condition === value)));
+    const showContents = value in CONTENT_DEFAULTS;
+    $('contents').hidden = !showContents;
+    $('sealed-hint').hidden = value !== 'new';
+    $('bagged-hint').hidden = value !== 'bagged';
+    if (showContents && value !== before) {
+      $('sw-box').setAttribute('aria-checked', String(CONTENT_DEFAULTS[value]));
+      $('sw-instructions').setAttribute('aria-checked', String(CONTENT_DEFAULTS[value]));
+    }
+  }
+
+  function currentCondition() {
+    const b = document.querySelector('.seg[aria-pressed="true"]');
+    return b ? b.dataset.condition : '';
+  }
+
+  function renderRecent(id, values) {
+    const box = $(id);
+    box.innerHTML = '';
+    if (!values || !values.length) {
+      box.hidden = true;
+      return;
+    }
+    const label = document.createElement('span');
+    label.className = 'muted small';
+    label.textContent = 'Recent labels:';
+    box.append(label);
+    values.forEach((v) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = v; // textContent: values come from the sheet
+      b.addEventListener('click', () => {
+        $(box.dataset.target).value = v;
+      });
+      box.append(b);
+    });
+    box.hidden = false;
+  }
+
+  function setDetailsOpen(open) {
+    state.detailsOpen = open;
+    $('details-form').hidden = !open;
+    $('details-toggle').setAttribute('aria-expanded', String(open));
+    $('details-chevron').textContent = open ? '▲' : '▼';
+  }
+
+  function resetDetails() {
+    $('details-form').reset();
+    setCondition('');
+    $('sw-box').setAttribute('aria-checked', 'true');
+    $('sw-instructions').setAttribute('aria-checked', 'true');
+    pressOne('.chip', document.querySelector('.chip[data-parts="not checked"]'));
+    renderRecent('recent-shop', state.recent.shop);
+    renderRecent('recent-location', state.recent.storageLocation);
+    setDetailsOpen(state.detailsOpen);
+  }
+
+  /** Reads the form. Returns { details } with only the filled-in fields, or { error }. */
+  function readDetails() {
+    const d = {};
+    const condition = currentCondition();
+    if (condition) {
+      d.condition = condition;
+      if (condition in CONTENT_DEFAULTS) {
+        d.hasBox = $('sw-box').getAttribute('aria-checked') === 'true';
+        d.hasInstructions = $('sw-instructions').getAttribute('aria-checked') === 'true';
+        const parts = document.querySelector('.chip[aria-pressed="true"]');
+        if (parts) d.missingParts = parts.dataset.parts;
       }
+    }
+    const priceText = $('d-price').value.replace(/[€\s]/g, '').replace(',', '.');
+    if (priceText) {
+      const price = Number(priceText);
+      if (!isFinite(price) || price < 0)
+        return { error: 'The price should be a number, like 49,99.' };
+      d.purchasePrice = Math.round(price * 100) / 100;
+    }
+    if ($('d-date').value) d.purchaseDate = $('d-date').value; // yyyy-mm-dd
+    const text = (id) => $(id).value.trim();
+    if (text('d-shop')) d.shop = text('d-shop');
+    if (text('d-location')) d.storageLocation = text('d-location');
+    if (text('d-notes')) d.notes = text('d-notes');
+    return { details: d };
+  }
+
+  async function saveDetails(e) {
+    e.preventDefault();
+    const { error, details } = readDetails();
+    if (error) {
+      showError(error);
+      return;
+    }
+    if (!Object.keys(details).length) {
+      toast('Nothing filled in. Box kept as scanned.');
+      show('scan');
+      return;
+    }
+    await withBusy($('details-save'), async () => {
+      const res = await Api.details(state.item.itemId, details);
+      // Remember new labels right away, so the next box can reuse them.
+      ['shop', 'storageLocation'].forEach((k) => {
+        if (details[k])
+          state.recent[k] = [details[k]]
+            .concat(state.recent[k].filter((v) => v.toLowerCase() !== details[k].toLowerCase()))
+            .slice(0, 4);
+      });
+      const skipped = res.skipped || [];
+      toast(
+        skipped.length
+          ? `Details saved, except: ${skipped.join(', ')} (no column in the sheet).`
+          : 'Details saved.',
+      );
+      state.item = null;
+      show('scan');
     });
   }
 
@@ -209,7 +371,10 @@
   async function submitManual(e) {
     e.preventDefault();
     const value = $('manual-input').value.trim();
-    if (!value) { showError('Type the set number printed on the box.'); return; }
+    if (!value) {
+      showError('Type the set number printed on the box.');
+      return;
+    }
     const button = $('manual-submit');
 
     if (state.manualMode === 'typeInstead') {
@@ -219,12 +384,13 @@
     // Not found: the row is already saved; add the set number to it.
     await withBusy(button, async () => {
       const res = await Api.setNumber(state.item.itemId, value.replace(/\s+/g, ''));
-      afterSaved(res.item, true);
+      afterSaved(res.item, true, res.recent);
     });
   }
 
   function manualSecondary() {
-    if (state.manualMode === 'notFound') toast('Barcode saved. Fill in the set later in the sheet.');
+    if (state.manualMode === 'notFound')
+      toast('Barcode saved. Fill in the set later in the sheet.');
     show('scan');
   }
 
@@ -236,6 +402,7 @@
     $('set-passcode').value = s.passcode;
     $('settings-cancel').hidden = !s.configured;
     show('settings');
+    updateSheetUrl({ force: true }); // refresh the sheet link in the background
   }
 
   function readSettingsForm() {
@@ -244,7 +411,9 @@
     const passcode = $('set-passcode').value;
     if (!name) return { error: 'Fill in your name.' };
     if (scriptUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(scriptUrl)) {
-      return { error: 'The script link should look like https://script.google.com/macros/s/…/exec' };
+      return {
+        error: 'The script link should look like https://script.google.com/macros/s/…/exec',
+      };
     }
     if (scriptUrl && !passcode) return { error: 'Fill in the passcode.' };
     return { values: { name, scriptUrl, passcode } };
@@ -253,22 +422,42 @@
   function saveSettings(e) {
     e.preventDefault();
     const { error, values } = readSettingsForm();
-    if (error) { showError(error); return; }
-    if (!Settings.save(values)) { showError('Could not save settings on this phone.'); return; }
+    if (error) {
+      showError(error);
+      return;
+    }
+    const before = Settings.load();
+    if (values.scriptUrl !== before.scriptUrl) values.sheetUrl = ''; // another script, maybe another sheet
+    if (!Settings.save(values)) {
+      showError('Could not save settings on this phone.');
+      return;
+    }
+    updateSheetUrl({ force: true });
     refreshDemoBadge();
     refreshHome();
-    toast(values.scriptUrl ? 'Settings saved.' : 'Settings saved. Demo mode: nothing goes to the sheet.');
+    toast(
+      values.scriptUrl
+        ? 'Settings saved.'
+        : 'Settings saved. Demo mode: nothing goes to the sheet.',
+    );
     show('scan');
   }
 
   async function testConnection() {
     const { error, values } = readSettingsForm();
-    if (error) { showError(error); return; }
+    if (error) {
+      showError(error);
+      return;
+    }
     // Tests what's typed, without saving it yet.
-    await withBusy($('settings-test'), async () => {
-      const res = await Api.ping(values);
-      toast(`Connected: ${res.sheet}`);
-    }, 'Testing…');
+    await withBusy(
+      $('settings-test'),
+      async () => {
+        const res = await Api.ping(values);
+        toast(`Connected: ${res.sheet}`);
+      },
+      'Testing…',
+    );
   }
 
   // ---------- wire up ----------
@@ -295,23 +484,45 @@
       if (code) submitScan(classifyTyped(code), e.submitter || null);
     });
 
-    $('dup-yes').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-      const res = await Api.scan({ ...state.pending, confirm: true });
-      afterSaved(res.item, Boolean(state.pending.setNumber));
-    }));
+    $('dup-yes').addEventListener('click', (e) =>
+      withBusy(e.currentTarget, async () => {
+        const res = await Api.scan({ ...state.pending, confirm: true });
+        afterSaved(res.item, Boolean(state.pending.setNumber), res.recent);
+      }),
+    );
     $('dup-no').addEventListener('click', () => {
       state.pending = null;
       toast('Nothing added.');
       show('scan');
     });
 
-    document.querySelectorAll('.condition').forEach((b) => b.addEventListener('click', () => chooseCondition(b)));
-    $('scan-next').addEventListener('click', () => show('scan'));
+    document.querySelectorAll('.seg').forEach((b) =>
+      b.addEventListener('click', () => {
+        // Tap again to clear: the condition is optional.
+        setCondition(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.condition);
+      }),
+    );
+    document.querySelectorAll('.switch').forEach((b) =>
+      b.addEventListener('click', () => {
+        b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true'));
+      }),
+    );
+    document
+      .querySelectorAll('.chip')
+      .forEach((b) => b.addEventListener('click', () => pressOne('.chip', b)));
+    $('details-toggle').addEventListener('click', () => setDetailsOpen(!state.detailsOpen));
+    $('details-form').addEventListener('submit', saveDetails);
+    $('scan-next').addEventListener('click', () => {
+      state.item = null;
+      show('scan');
+    });
 
     $('manual-form').addEventListener('submit', submitManual);
     $('manual-secondary').addEventListener('click', manualSecondary);
 
-    if (Settings.load().configured) show('scan'); else openSettings();
+    if (Settings.load().configured) show('scan');
+    else openSettings();
+    updateSheetUrl(); // only asks the script if this phone doesn't know the sheet's address yet
   }
 
   init();

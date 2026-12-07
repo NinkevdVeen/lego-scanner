@@ -5,7 +5,17 @@
 # macOS
 .DS_Store
 
+# Claude Code local files
+.claude/
+
 # Local secrets or test data (never commit)
 .env
 *.local.*
 secrets/
+
+# Optional clasp deploys (see docs/development.md)
+# env.js holds your script and deployment IDs; the deployment ID is part of the web app link.
+apps-script/env.js
+.clasp.json
+.clasprc.json
+node_modules/

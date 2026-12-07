@@ -1,6 +1,6 @@
 # LEGO Scanner
 
-A small web app for building an inventory of a private LEGO collection, for insurance purposes. It runs in Chrome on Android, scans the barcode on a LEGO box with the phone camera, and saves it to a private Google Sheet through a Google Apps Script.
+A small web app for building an inventory of a private LEGO collection. It runs in Chrome on Android, scans the barcode on a LEGO box with the phone camera, and saves it to a private Google Sheet through a Google Apps Script.
 
 Status: in progress. Scanning, the duplicate check, New/Opened and manual entry work, and can be tried in **demo mode** without a sheet. Set names and prices are looked up through Brickset and Brick Owl (needs API keys).
 
@@ -21,7 +21,7 @@ This repository is public. Keep these out of it:
 
 The link and passcode are entered once in the app's settings screen on each phone. API keys live in the script's properties.
 
------
+---
 
 ## Documentation
 

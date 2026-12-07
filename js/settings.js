@@ -10,10 +10,11 @@ const Settings = (() => {
         name: s.name || '',
         scriptUrl: s.scriptUrl || '',
         passcode: s.passcode || '',
+        sheetUrl: s.sheetUrl || '', // filled in from the script, never typed
         configured: Boolean(s.configured),
       };
     } catch {
-      return { name: '', scriptUrl: '', passcode: '', configured: false };
+      return { name: '', scriptUrl: '', passcode: '', sheetUrl: '', configured: false };
     }
   }
 
